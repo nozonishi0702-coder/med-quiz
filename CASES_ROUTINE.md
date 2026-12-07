@@ -21,7 +21,7 @@ TODAY=$(TZ=Asia/Tokyo date +%F)
 node -e 'const c=require("./cases.js");console.log("total",c.length);c.forEach(x=>console.log(x.added,x.field,x.id,"|",x.title,"|",x.source.url))'
 同じ症例報告URL・同じ最終診断は再利用しない。分野の偏りを避け、手薄な分野を優先する。
 
-## 3. 症例報告の選定(1〜2症例)
+## 3. 症例報告の選定(毎回1症例)
 WebSearch / WebFetch で、本文を読めるオープンアクセスの症例報告を探す。候補: PMC掲載の case report(BMJ Case Reports, Case Reports in Medicine, J Gen Intern Med "Clinical Vignette", Cureus, J Med Case Reports, JIM High Impact Case Reports など)、NEJM "Clinical Problem-Solving" / "Case Records of the MGH" の公開抄録、日本の J-STAGE 症例報告。
 選ぶ基準:
 - 総合診療・内科外来や病棟で遭遇しうる。見逃すと重大になる疾患、診断推論の落とし穴(アンカリング、非典型例)、common disease の非典型像を優先する。
