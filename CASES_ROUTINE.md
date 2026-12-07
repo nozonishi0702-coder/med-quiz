@@ -1,6 +1,11 @@
 # 症例問題（連問）自動作成ルーティン用プロンプト
 
-スケジュール実行（クラウドのルーティン）に登録して使うためのプロンプト。以下の「---」以降をそのまま貼り付ける。
+## 登録のしかた
+1. ブラウザで https://claude.ai/code/routines を開き、新しいルーティンを作る
+2. 名前: 症例問題（連問）毎日1症例
+3. リポジトリ: nozonishi0702-coder/med-quiz を選ぶ（これを選ばないと公開できない）
+4. スケジュール: 毎日 4:43（日本時間）など、ほかの作問ルーティンと重ならない時刻
+5. 指示文（プロンプト）: 下の「---」より後ろをすべてコピーして貼り付ける
 
 ---
 
@@ -20,16 +25,17 @@ TODAY=$(TZ=Asia/Tokyo date +%F)
 
 ## 2. 既存症例の把握(重複回避)
 node -e 'const c=require("./cases.js");console.log("total",c.length);c.forEach(x=>console.log(x.added,x.field,x.id,"|",x.title,"|",x.source.url))'
-同じ症例報告URL・同じ最終診断は再利用しない。分野の偏りを避け、手薄な分野を優先する。
+同じ症例報告URL・同じ最終診断は再利用しない。分野の偏りを避け、手薄な分野を優先する。今日の日付(TODAY)の症例がすでにあれば、追加せずに終える。
 
 ## 3. 症例報告の選定(毎回1症例)
 【必須】全文を読める文献だけから作る。抄録しか読めない文献からは作らない。
 - 候補: PMC(pmc.ncbi.nlm.nih.gov/articles/PMC…)で全文が公開されている症例報告。例: Cureus, Journal of Medical Case Reports, JIM High Impact Case Reports, Case Reports in Medicine / in Infectious Diseases, IDCases, Clinical Case Reports, Journal of General and Family Medicine, BMC系誌など。
-- 対象外: NEJM, BMJ Case Reports, Lancet, JAMA など、抄録しか読めない(または有料の)誌。J-STAGEなどのPDFで、本文のテキストを取得できないもの。
+- PMCで全文が公開されていれば誌名は問わない。
+- 対象外: 抄録しか読めない(または有料の)文献(NEJM, Lancet, JAMA など)。J-STAGEなどのPDFで、本文のテキストを取得できないもの。
 - WebSearch で探すときは "case report" "PMC" に主訴や病態を組み合わせる(例: "case report PMC fever back pain")。
 
 全文の確認(作問の前に必ず行う):
-1. WebFetch で PMC の記事ページを取得し、本文の症例経過(Case presentation / Case report の節)を実際に読む。年齢・性別、主訴、身体所見、検査値、画像、経過、治療、転帰が読めることを確認する。
+1. WebFetch で PMC の記事ページを取得し、本文の症例経過(Case presentation / Case report の節)と考察(Discussion)を実際に読む。年齢・性別、主訴、身体所見、検査値、画像、経過、治療、転帰が読めることを確認する。
 2. PMCのページが取得できない・本文が途切れる場合は、Europe PMC の全文API https://www.ebi.ac.uk/europepmc/webservices/rest/PMC<番号>/fullTextXML で同じ論文の全文を取得する。
 3. それでも症例経過の全文が読めなければ、その文献は使わず別の文献を探す。3本試して見つからなければ、その日は0症例で終える。
 4. 報告には、全文を読んだURLと、全文確認の結果(読めた節)を書く。
