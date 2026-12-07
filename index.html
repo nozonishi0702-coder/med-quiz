@@ -263,6 +263,28 @@
   .ai-answer .cites a { color: var(--accent); }
   .ai-loading { color: var(--text-muted); font-style: normal; }
 
+  /* ===== 症例問題(連問) ===== */
+  .case-box {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 14px; font-size: .93rem; line-height: 1.7;
+    max-height: 46vh; overflow-y: auto; position: relative;
+  }
+  .case-box .case-title { font-weight: 700; margin-bottom: 6px; color: var(--cat-clinical); }
+  .case-box .case-part { white-space: pre-line; }
+  .case-box .case-part + .case-part { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+  .case-box .case-part.new { border-left: 3px solid var(--cat-clinical); padding-left: 10px; animation: fadeIn .3s ease; }
+  .case-box .case-label { font-size: .75rem; font-weight: 700; color: var(--text-muted); display: block; }
+  .case-rule { font-size: .8rem; color: var(--text-muted); margin-bottom: 8px; }
+  .case-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .case-item {
+    text-align: left; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--surface); color: var(--text); cursor: pointer; font-size: .93rem; line-height: 1.5;
+  }
+  .case-item:hover { border-color: var(--cat-clinical); background: var(--surface-2); }
+  .case-item .meta { font-size: .78rem; color: var(--text-muted); }
+  .case-item .done { color: var(--correct); font-weight: 700; }
+  .case-wrapup { text-align: left; }
+
   /* ===== フィードバック・解説 ===== */
   .feedback { margin-top: 18px; animation: fadeIn .3s ease; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -437,6 +459,12 @@
         <button class="btn outline" id="newBtn">新着問題を解く</button>
       </div>
       <div class="card">
+        <h3>症例問題（連問）</h3>
+        <p class="lead" id="caseSummary">1つの症例について、経過に沿って2〜5問を続けて解きます。総合診療専門医試験と同じく、次へ進むと前の設問には戻れません。</p>
+        <div class="case-list" id="caseList"></div>
+        <button class="btn outline" id="caseRandomBtn">未挑戦の症例を解く</button>
+      </div>
+      <div class="card">
         <h3>弱点復習モード</h3>
         <p class="lead" id="weakSummary">過去に間違えた問題だけを解き直します。</p>
         <button class="btn outline" id="weakBtn">間違えた問題を復習する</button>
@@ -453,6 +481,8 @@
           <span style="font-size:.85rem;color:var(--text-muted)" id="qCounter"></span>
         </div>
         <div class="progress-bar"><div id="qProgress"></div></div>
+        <div class="case-rule hidden" id="caseRule">連問形式：「次へ」を押すと前の設問には戻れません。</div>
+        <div class="case-box hidden" id="caseBox"></div>
         <div class="question-text" id="qText"></div>
         <div class="multi-hint" id="qMultiHint">当てはまるものを<b>すべて</b>選んで「回答する」を押してください（正解は1つとは限りません）。</div>
         <div class="options" id="qOptions"></div>
@@ -494,6 +524,8 @@
           <div class="stat-box"><div class="num" id="resCorrect">0</div><div class="label">正解</div></div>
           <div class="stat-box"><div class="num" id="resRate">0%</div><div class="label">正答率</div></div>
         </div>
+        <div class="explanation case-wrapup hidden" id="caseWrapup"></div>
+        <div class="source-link hidden" id="caseWrapupSource"></div>
         <button class="btn" id="backHomeBtn" style="margin-top:8px;">ホームに戻る</button>
       </div>
     </div>
@@ -628,6 +660,8 @@
 <!-- 問題バンクは questions.js に分離（毎朝の自動追記がそのまま反映される） -->
 <!-- キャッシュバスティング: 読み込み毎に最新の questions.js を取得（古いキャッシュで追加分が見えない問題を防止） -->
 <script>document.write('<scr' + 'ipt src="questions.js?v=' + Date.now() + '"><\/scr' + 'ipt>');</script>
+<!-- 症例問題(連問)バンク。読み込みに失敗しても通常問題は動くようにする -->
+<script>document.write('<scr' + 'ipt src="cases.js?v=' + Date.now() + '"><\/scr' + 'ipt>');</script>
 
 <!-- ============================================================= -->
 <!-- アプリケーションロジック                                        -->
@@ -648,6 +682,8 @@
   const K_KEY_PREFIX = PREFIX + "key_";  // プロバイダ別APIキー
   const K_MODEL_PREFIX = PREFIX + "model_"; // プロバイダ別モデル
   const K_USESEARCH = PREFIX + "usesearch"; // Web検索グラウンディングの使用
+  const K_CASES = PREFIX + "cases";      // 症例問題の成績 { [caseId]: { date, correct, total, best } }
+  const CASE_BANK = (typeof CASES !== "undefined" && Array.isArray(CASES)) ? CASES : [];
 
   const CATS = [
     { key: "journal",   label: "新着ジャーナル", cls: "cat-journal" },
@@ -915,6 +951,7 @@
       newBtn.disabled = false;
     }
 
+    renderCaseList();
     const wrongCount = Object.keys(cardState).filter(id => cardState[id].lastResult === "ng").length;
     const weakBtn = $("#weakBtn");
     if (wrongCount === 0) {
@@ -1261,7 +1298,7 @@
       LETTERS[i] + ". " + o + (correctSet.indexOf(i) !== -1 ? "  ←正解" : "")).join("\n");
 
     const context =
-      "【問題】\n" + q.question + "\n\n【選択肢】\n" + optText +
+      (q._case ? caseContextText(q) : "") + "【問題】\n" + q.question + "\n\n【選択肢】\n" + optText +
       "\n\n【既存の解説】\n" + q.explanation +
       "\n\n【出典】" + q.source.title + " ( " + q.source.url + " )" +
       "\n【分野】" + (q.field || "") + " / 【タグ】" + (q.tags || []).join(", ");
@@ -1569,7 +1606,99 @@
     renderQuestion();
   }
 
-  const LETTERS = ["A", "B", "C", "D"];
+  const LETTERS = ["A", "B", "C", "D", "E"];
+
+  // ---------- 症例問題(連問) ----------
+  let caseResults = load(K_CASES, {});
+
+  // 症例の各設問を、通常の出題ロジックで扱える問題オブジェクトに変換する
+  function caseToQueue(c) {
+    return c.steps.map((st, i) => ({
+      id: c.id + "#" + (i + 1),
+      category: "clinical",
+      field: c.field,
+      difficulty: c.difficulty,
+      question: st.question,
+      options: st.options,
+      correct: st.correct,
+      explanation: st.explanation,
+      source: c.source,
+      tags: c.tags,
+      _case: c,
+      _step: i
+    }));
+  }
+
+  function startCase(caseId) {
+    const c = CASE_BANK.find(x => x.id === caseId);
+    if (!c) return;
+    session = { queue: caseToQueue(c), index: 0, correctCount: 0, isWeak: false, mode: "case", caseObj: c };
+    showTab("home");
+    $("#homeView").classList.add("hidden");
+    $("#resultView").classList.add("hidden");
+    $("#quizView").classList.remove("hidden");
+    window.scrollTo(0, 0);
+    renderQuestion();
+  }
+
+  // 症例提示＋その設問までに判明した経過を積み上げて表示（前の設問・解説は表示しない）
+  function renderCaseBox(q) {
+    const box = $("#caseBox");
+    const c = q._case;
+    let html = '<div class="case-title">症例: ' + escapeHtml(c.title) + '</div>' +
+      '<div class="case-part">' + escapeHtml(c.presentation) + '</div>';
+    for (let i = 1; i <= q._step; i++) {
+      const info = c.steps[i].info;
+      if (!info) continue;
+      html += '<div class="case-part' + (i === q._step ? ' new' : '') + '">' +
+        '<span class="case-label">' + (i === q._step ? "▶ 新たな情報" : "経過") + '</span>' +
+        escapeHtml(info) + '</div>';
+    }
+    box.innerHTML = html;
+    box.classList.remove("hidden");
+    const nw = box.querySelector(".case-part.new");
+    box.scrollTop = nw ? Math.max(0, nw.offsetTop - 8) : 0;
+  }
+
+  function caseContextText(q) {
+    const c = q._case;
+    let t = "【症例】" + c.title + "\n" + c.presentation;
+    for (let i = 1; i <= q._step; i++) if (c.steps[i].info) t += "\n【経過】" + c.steps[i].info;
+    return t + "\n\n";
+  }
+
+  function renderCaseList() {
+    const wrap = $("#caseList");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    const btn = $("#caseRandomBtn");
+    if (!CASE_BANK.length) {
+      wrap.innerHTML = '<p class="lead" style="margin:0">症例問題はまだありません。</p>';
+      btn.disabled = true;
+      return;
+    }
+    const list = CASE_BANK.slice().sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+    const untried = list.filter(c => !caseResults[c.id]);
+    btn.disabled = untried.length === 0;
+    btn.textContent = untried.length ? ("未挑戦の症例を解く（残り" + untried.length + "症例）") : "すべての症例に挑戦済み";
+    list.forEach(c => {
+      const r = caseResults[c.id];
+      const el = document.createElement("button");
+      el.className = "case-item";
+      el.innerHTML = '<div>' + escapeHtml(c.title) + '</div>' +
+        '<div class="meta">' + escapeHtml(c.field) + " ・ " + c.steps.length + "問 ・ " + diffStars(c.difficulty) +
+        " ・ " + escapeHtml(c.added || "") +
+        (r ? ' ・ <span class="done">✓ ' + r.correct + "/" + r.total + "</span>" : "") + '</div>';
+      el.addEventListener("click", () => startCase(c.id));
+      wrap.appendChild(el);
+    });
+  }
+
+  $("#caseRandomBtn").addEventListener("click", () => {
+    const untried = CASE_BANK.filter(c => !caseResults[c.id]);
+    if (!untried.length) return;
+    startCase(untried[Math.floor(Math.random() * untried.length)].id);
+  });
 
   // correct が配列なら複数正解問題
   function isMultiQ(q) { return Array.isArray(q.correct); }
@@ -1586,6 +1715,15 @@
     $("#qCounter").textContent = (session.index + 1) + " / " + total;
     $("#qProgress").style.width = ((session.index) / total * 100) + "%";
     $("#qText").textContent = q.question;
+    if (q._case) {
+      catEl.textContent = "症例・連問";
+      $("#qCounter").textContent = "設問 " + (session.index + 1) + " / " + total;
+      $("#caseRule").classList.remove("hidden");
+      renderCaseBox(q);
+    } else {
+      $("#caseRule").classList.add("hidden");
+      $("#caseBox").classList.add("hidden");
+    }
 
     // 全問を「すべて選ぶ」方式に統一（単一/複数を形式から見分けられないようにする）
     $("#qMultiHint").classList.remove("hidden");
@@ -1649,7 +1787,7 @@
     stats.catStats[q.category].total += 1;
     if (isCorrect) { stats.correct += 1; stats.catStats[q.category].correct += 1; session.correctCount += 1; }
     save(K_STATS, stats);
-    updateCard(q.id, isCorrect);
+    if (!q._case) updateCard(q.id, isCorrect);  // 症例の設問は SM-2 復習対象に入れない（成績は K_CASES に保存）
 
     // フィードバック表示
     const fb = $("#qFeedback");
@@ -1671,6 +1809,8 @@
     });
     renderAiBox(q);   // AI質問欄を初期化
     $("#qProgress").style.width = ((session.index + 1) / session.queue.length * 100) + "%";
+    const isLast = session.index + 1 >= session.queue.length;
+    $("#nextBtn").textContent = q._case ? (isLast ? "症例のまとめへ" : "次の設問へ（戻れません）") : "次へ";
     fb.classList.remove("hidden");
     $("#nextBtn").focus();
   }
@@ -1699,6 +1839,24 @@
     else if (rate >= 60) msg = "お疲れさまでした。間違えた問題は後日また復習に出てきます。";
     else msg = "難しい回でした。解説を振り返り、弱点復習モードも活用しましょう。";
     $("#resultSummary").textContent = msg;
+    const wrap = $("#caseWrapup"), wsrc = $("#caseWrapupSource");
+    if (session.mode === "case") {
+      const c = session.caseObj;
+      if (!interrupted) {
+        const prev = caseResults[c.id];
+        caseResults[c.id] = { date: todayStr(), correct: session.correctCount, total: total,
+          best: Math.max(prev ? (prev.best || prev.correct) : 0, session.correctCount) };
+        save(K_CASES, caseResults);
+      }
+      $("#resultSummary").textContent = (interrupted ? "症例を中断しました。" : "症例「" + c.title + "」を解き終えました。") + " " + msg;
+      wrap.textContent = c.wrapup || "";
+      wrap.classList.toggle("hidden", interrupted || !c.wrapup);
+      wsrc.innerHTML = "出典: " + '<a href="' + escapeAttr(c.source.url) + '" target="_blank" rel="noopener noreferrer">' +
+        escapeHtml(c.source.title) + "</a>";
+      wsrc.classList.toggle("hidden", interrupted);
+    } else {
+      wrap.classList.add("hidden"); wsrc.classList.add("hidden");
+    }
     session = null;
   }
 
@@ -1929,7 +2087,8 @@
 
   $("#resetBtn").addEventListener("click", () => {
     openModal("進捗をリセット", "全ての学習進捗・統計・ストリークを削除します。この操作は取り消せません。よろしいですか？", () => {
-      [K_STATE, K_STATS, K_STREAK].forEach(k => localStorage.removeItem(k));
+      [K_STATE, K_STATS, K_STREAK, K_CASES].forEach(k => localStorage.removeItem(k));
+      caseResults = {};
       cardState = {};
       stats = defaultStats();
       streak = { count: 0, lastDate: null };
