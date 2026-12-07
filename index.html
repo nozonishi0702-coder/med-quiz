@@ -562,6 +562,11 @@
         <div class="case-box" id="crCase" style="max-height:none;margin-bottom:0;"></div>
       </div>
       <div id="crItems"></div>
+      <div class="card hidden" id="crDiscussionCard">
+        <h3>症例解説（原著の考察の要約）</h3>
+        <div class="explanation" id="crDiscussion" style="margin-bottom:8px;"></div>
+        <div class="source-link" id="crDiscussionSource" style="margin-bottom:0;"></div>
+      </div>
       <div class="btn-row" style="margin-bottom:24px;">
         <button class="btn" id="crBackBtn">症例一覧に戻る</button>
         <button class="btn outline" id="crRetryBtn">この症例をもう一度解く</button>
@@ -1832,6 +1837,14 @@
       });
       items.appendChild(card);
     });
+    // 原著の Discussion の日本語要約（解き終えた後だけ表示）
+    const showDisc = !interrupted && !!c.discussion;
+    $("#crDiscussionCard").classList.toggle("hidden", !showDisc);
+    if (showDisc) {
+      $("#crDiscussion").textContent = c.discussion;
+      $("#crDiscussionSource").innerHTML = "原著: " + '<a href="' + escapeAttr(c.source.url) + '" target="_blank" rel="noopener noreferrer">' +
+        escapeHtml(c.source.title) + "</a>（要約は学習用に再構成したもの。詳細は原著を参照）";
+    }
     $("#crRetryBtn").onclick = () => startCase(c.id);
   }
 

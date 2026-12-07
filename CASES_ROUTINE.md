@@ -49,15 +49,16 @@ node -e 'const c=require("./cases.js");console.log("total",c.length);c.forEach(x
 - 出題ルール(既存クイズと統一): 全問「当てはまるものをすべて選ぶ」方式。問題文に正解の個数を示唆しない(文末は「〜はどれか。」「〜を選べ。」)。選択肢は4つ(必要なら5つまで)で、種類・粒度・長さをそろえる。誤答は「一見もっともらしいが、その時点の文脈では不適切」なものにする。1症例につき1〜2問は複数正解(correctを2要素以上の配列)。正解位置を散らす(D/Eも時々正解に含める)。
 - explanation は250〜380字で、【要点】【背景】(出典症例での実際の経過や、関連ガイドライン名)【臨床応用】【誤答】を \n で区切る。
 - wrapup に【最終診断】と【学習ポイント】(3〜5項目)を書き、末尾に「※本症例は出典の症例報告を参考に、教育目的で再構成したもの。」と入れる。
+- discussion(症例解説): 原著の Discussion(考察)の節を読み、日本語で400〜700字に要約する。振り返り画面の最後に「症例解説（原著の考察の要約）」として表示される。【疾患の概要】【診断のポイント】【治療】【本症例の振り返り(著者)】を \n で区切る(原著に該当する内容がない見出しは省いてよい)。原著に書かれている内容だけを自分の言葉で要約し、文章を転載しない。原著にない数値や主張を足さない。現行の推奨と食い違う記述があれば、その旨を一言添える。
 
 データ構造(既存エントリと同じ形式):
-{"id": "cs-<トピック略>-YYYY-MM-DD", "field": "12分野のいずれか", "difficulty": 1-3, "added": "TODAY", "title": "主訴＋年齢・性別だけのタイトル", "diagnosis": "最終診断(短く。一覧で解き終えた後に表示)", "presentation": "...", "steps": [{"question": "...", "options": [...], "correct": 数値 or 配列, "explanation": "..."}, {"info": "...", "question": "...", ...}], "wrapup": "...", "source": {"title": "原題 (誌名 年)", "url": "全文を読んだURL", "fulltext": true}, "tags": ["日本語タグ", ..., "症例報告"]}
+{"id": "cs-<トピック略>-YYYY-MM-DD", "field": "12分野のいずれか", "difficulty": 1-3, "added": "TODAY", "title": "主訴＋年齢・性別だけのタイトル", "diagnosis": "最終診断(短く。一覧で解き終えた後に表示)", "presentation": "...", "steps": [{"question": "...", "options": [...], "correct": 数値 or 配列, "explanation": "..."}, {"info": "...", "question": "...", ...}], "wrapup": "...", "discussion": "原著の考察の要約(400〜700字)", "source": {"title": "原題 (誌名 年)", "url": "全文を読んだURL", "fulltext": true}, "tags": ["日本語タグ", ..., "症例報告"]}
 field(表記完全一致): 循環器 / 内分泌・代謝 / 腎・電解質 / 呼吸器 / 消化器・肝 / 感染症 / 膠原病・骨 / 血液 / 神経 / 精神・行動 / 予防・健診 / その他
 
 ## 5. 追記と検証
 新規症例を JSON 配列ファイル(例: /tmp/newcases.json)に書き出し、python で cases.js の最後の「\n];」の直前に挿入する(直前要素の末尾にカンマ、ensure_ascii=False)。既存idと重複するものは挿入しない。末尾の if (typeof module...) の行は残す。
 node --check cases.js
-node -e 'const c=require("./cases.js");const bad=[];c.forEach(x=>{if(!x.id||!x.title||!x.diagnosis||!x.presentation||!x.wrapup||!x.source||!x.source.url||x.source.fulltext!==true||!Array.isArray(x.steps)||x.steps.length<2||x.steps.length>5)bad.push(x.id);x.steps.forEach((s,i)=>{const n=(s.options||[]).length;const cs=Array.isArray(s.correct)?s.correct:[s.correct];if(n<4||n>5||!s.question||!s.explanation||(i>0&&!s.info)||cs.some(k=>!(k>=0&&k<n))||(Array.isArray(s.correct)&&s.correct.length<2))bad.push(x.id+"#"+(i+1))})});const ids=c.map(x=>x.id);console.log("total",c.length,"不正:",bad.join(",")||"なし","重複id:",ids.filter((v,i)=>ids.indexOf(v)!==i).join(",")||"なし")'
+node -e 'const c=require("./cases.js");const bad=[];c.forEach(x=>{if(!x.id||!x.title||!x.diagnosis||!x.presentation||!x.wrapup||!x.discussion||x.discussion.length<300||!x.source||!x.source.url||x.source.fulltext!==true||!Array.isArray(x.steps)||x.steps.length<2||x.steps.length>5)bad.push(x.id);x.steps.forEach((s,i)=>{const n=(s.options||[]).length;const cs=Array.isArray(s.correct)?s.correct:[s.correct];if(n<4||n>5||!s.question||!s.explanation||(i>0&&!s.info)||cs.some(k=>!(k>=0&&k<n))||(Array.isArray(s.correct)&&s.correct.length<2))bad.push(x.id+"#"+(i+1))})});const ids=c.map(x=>x.id);console.log("total",c.length,"不正:",bad.join(",")||"なし","重複id:",ids.filter((v,i)=>ids.indexOf(v)!==i).join(",")||"なし")'
 エラーは必ず修正。git diff --stat で cases.js のみの変更であることを確認。
 
 ## 6. 公開
@@ -68,7 +69,7 @@ git push origin HEAD:main
 競合したら git rebase --abort → git pull --ff-only origin main で最新化し、新規症例を §5 の方法で再挿入して再コミット・再push。push失敗時はエラー全文を報告に含める。
 
 ## 7. 報告(3〜5行)
-追加症例数・タイトル・最終診断・分野・設問数・出典(タイトルとURL)・全文確認の結果(読めた節、Europe PMCを使ったか)・push成否。
+追加症例数・タイトル・最終診断・分野・設問数・出典(タイトルとURL)・全文確認の結果(読めた節、Discussionを要約したか、Europe PMCを使ったか)・push成否。
 
 ## 注意
 - 出典の実在性と内容の正確さを最優先する。URLは実際に読んだものだけ(捏造禁止)。適切な症例報告が見つからない日は0症例で終えてよい。
