@@ -283,7 +283,18 @@
   .case-item:hover { border-color: var(--cat-clinical); background: var(--surface-2); }
   .case-item .meta { font-size: .78rem; color: var(--text-muted); }
   .case-item .done { color: var(--correct); font-weight: 700; }
-  .case-wrapup { text-align: left; }
+  .case-item.static { cursor: default; }
+  .case-item.static:hover { border-color: var(--border); background: var(--surface); }
+  .case-item .dx { font-size: .85rem; margin-top: 2px; }
+  .case-item .acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .case-filter { margin-bottom: 12px; }
+  .case-filter button { flex: 1; }
+  .btn-row { display: flex; flex-direction: column; gap: 8px; }
+  .cr-item .cr-head { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 8px; }
+  .cr-item .cr-head.ok { color: var(--correct); }
+  .cr-item .cr-head.ng { color: var(--wrong); }
+  .cr-item .cr-info { font-size: .88rem; background: var(--surface-2); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; white-space: pre-line; }
+  .cr-item .cr-ans { font-size: .88rem; color: var(--text-muted); margin: 10px 0; }
 
   /* ===== フィードバック・解説 ===== */
   .feedback { margin-top: 18px; animation: fadeIn .3s ease; }
@@ -412,6 +423,7 @@
   <nav class="tabs">
     <button data-tab="home" class="active">学習</button>
     <button data-tab="fields">分野</button>
+    <button data-tab="cases">症例</button>
     <button data-tab="dashboard">進捗</button>
     <button data-tab="settings">設定</button>
   </nav>
@@ -460,9 +472,11 @@
       </div>
       <div class="card">
         <h3>症例問題（連問）</h3>
-        <p class="lead" id="caseSummary">1つの症例について、経過に沿って2〜5問を続けて解きます。総合診療専門医試験と同じく、次へ進むと前の設問には戻れません。</p>
-        <div class="case-list" id="caseList"></div>
-        <button class="btn outline" id="caseRandomBtn">未挑戦の症例を解く</button>
+        <p class="lead" id="caseSummary">症例の経過に沿って連問を解きます。</p>
+        <div class="btn-row">
+          <button class="btn outline" id="caseRandomBtn">未挑戦の症例を解く</button>
+          <button class="btn secondary" id="caseListBtn">症例一覧を見る</button>
+        </div>
       </div>
       <div class="card">
         <h3>弱点復習モード</h3>
@@ -524,10 +538,50 @@
           <div class="stat-box"><div class="num" id="resCorrect">0</div><div class="label">正解</div></div>
           <div class="stat-box"><div class="num" id="resRate">0%</div><div class="label">正答率</div></div>
         </div>
-        <div class="explanation case-wrapup hidden" id="caseWrapup"></div>
-        <div class="source-link hidden" id="caseWrapupSource"></div>
         <button class="btn" id="backHomeBtn" style="margin-top:8px;">ホームに戻る</button>
       </div>
+    </div>
+
+    <!-- 症例の振り返り（全設問の解説をまとめて表示） -->
+    <div id="caseReviewView" class="hidden">
+      <div class="card">
+        <div class="quiz-meta">
+          <span class="cat-tag cat-clinical">症例・連問</span>
+          <span class="difficulty" id="crDiff"></span>
+          <span class="header-spacer"></span>
+          <span style="font-size:.85rem;color:var(--text-muted)" id="crField"></span>
+        </div>
+        <h2 id="crTitle" style="margin-top:8px;"></h2>
+        <p class="lead" id="crSummary"></p>
+        <div class="explanation" id="crWrapup"></div>
+        <div class="source-link" id="crSource"></div>
+        <div class="tag-row" id="crTags"></div>
+      </div>
+      <div class="card">
+        <h3>症例の経過</h3>
+        <div class="case-box" id="crCase" style="max-height:none;margin-bottom:0;"></div>
+      </div>
+      <div id="crItems"></div>
+      <div class="btn-row" style="margin-bottom:24px;">
+        <button class="btn" id="crBackBtn">症例一覧に戻る</button>
+        <button class="btn outline" id="crRetryBtn">この症例をもう一度解く</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 症例タブ ===================== -->
+  <section id="tab-cases" class="hidden">
+    <div class="card">
+      <h2>症例問題（連問）</h2>
+      <p class="lead">1つの症例について、経過に沿って2〜5問を続けて解きます。解いている途中は正誤を表示せず、最後にまとめて解説が出ます。総合診療専門医試験と同じく、前の設問には戻れません。</p>
+      <div class="seg case-filter" id="caseFilter">
+        <button data-f="untried">未挑戦</button>
+        <button data-f="done">挑戦済み</button>
+        <button data-f="wrong">誤答あり</button>
+        <button data-f="all">すべて</button>
+      </div>
+      <div class="case-list" id="caseList"></div>
+      <button class="btn secondary small hidden" id="caseMoreBtn" style="margin:0 auto;display:block;">もっと見る</button>
     </div>
   </section>
 
@@ -881,12 +935,13 @@
   // ---------- タブ切替 ----------
   function showTab(name) {
     $$("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-    ["home", "fields", "dashboard", "settings"].forEach(t => {
+    ["home", "fields", "cases", "dashboard", "settings"].forEach(t => {
       $("#tab-" + t).classList.toggle("hidden", t !== name);
     });
     if (name === "dashboard") renderDashboard();
     if (name === "home") renderHome();
     if (name === "fields") renderFields();
+    if (name === "cases") renderCasesTab();
   }
   $$("nav.tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
@@ -951,7 +1006,7 @@
       newBtn.disabled = false;
     }
 
-    renderCaseList();
+    renderCaseHome();
     const wrongCount = Object.keys(cardState).filter(id => cardState[id].lastResult === "ng").length;
     const weakBtn = $("#weakBtn");
     if (wrongCount === 0) {
@@ -1245,7 +1300,9 @@
     "具体的な処方・投与量・モニタリングは？"
   ];
 
+  let aiCurrentQ = null;   // AI質問の対象（通常問題 or 症例振り返りの設問）
   function renderAiBox(q) {
+    aiCurrentQ = q;
     const box = $("#aiBox");
     const ans = $("#aiAnswer");
     ans.classList.add("hidden");
@@ -1556,8 +1613,8 @@
 
   $("#aiAskBtn").addEventListener("click", () => {
     const v = $("#aiInput").value.trim();
-    if (!v || !session) return;
-    askAI(session.queue[session.index], v);
+    if (!v || !aiCurrentQ) return;
+    askAI(aiCurrentQ, v);
   });
   // 日本語入力(IME)の変換確定Enterで送信されないようにする
   let aiComposing = false;
@@ -1609,7 +1666,11 @@
   const LETTERS = ["A", "B", "C", "D", "E"];
 
   // ---------- 症例問題(連問) ----------
-  let caseResults = load(K_CASES, {});
+  // 途中は正誤・解説を出さずに次の設問へ進み、最後にまとめて振り返る（前の設問には戻れない）
+  let caseResults = load(K_CASES, {});   // { [caseId]: { date, correct, total, best, attempts, answers:[[idx...]...] } }
+  let caseFilter = "untried";
+  let caseShown = 20;
+  const CASE_PAGE = 20;
 
   // 症例の各設問を、通常の出題ロジックで扱える問題オブジェクトに変換する
   function caseToQueue(c) {
@@ -1629,32 +1690,42 @@
     }));
   }
 
+  function isAnswerCorrect(q, sel) {
+    const cs = correctSetOf(q);
+    return cs.length === sel.length && cs.every(x => sel.indexOf(x) !== -1);
+  }
+
   function startCase(caseId) {
     const c = CASE_BANK.find(x => x.id === caseId);
     if (!c) return;
-    session = { queue: caseToQueue(c), index: 0, correctCount: 0, isWeak: false, mode: "case", caseObj: c };
+    session = { queue: caseToQueue(c), index: 0, correctCount: 0, isWeak: false, mode: "case", caseObj: c, answers: [] };
     showTab("home");
     $("#homeView").classList.add("hidden");
     $("#resultView").classList.add("hidden");
+    $("#caseReviewView").classList.add("hidden");
     $("#quizView").classList.remove("hidden");
     window.scrollTo(0, 0);
     renderQuestion();
   }
 
-  // 症例提示＋その設問までに判明した経過を積み上げて表示（前の設問・解説は表示しない）
-  function renderCaseBox(q) {
-    const box = $("#caseBox");
-    const c = q._case;
+  // 症例提示＋その設問までに判明した経過（upto 番目の設問まで）のHTML
+  function caseCourseHtml(c, upto, highlightLast) {
     let html = '<div class="case-title">症例: ' + escapeHtml(c.title) + '</div>' +
       '<div class="case-part">' + escapeHtml(c.presentation) + '</div>';
-    for (let i = 1; i <= q._step; i++) {
+    for (let i = 1; i <= upto; i++) {
       const info = c.steps[i].info;
       if (!info) continue;
-      html += '<div class="case-part' + (i === q._step ? ' new' : '') + '">' +
-        '<span class="case-label">' + (i === q._step ? "▶ 新たな情報" : "経過") + '</span>' +
+      const isNew = highlightLast && i === upto;
+      html += '<div class="case-part' + (isNew ? ' new' : '') + '">' +
+        '<span class="case-label">' + (isNew ? "▶ 新たな情報" : "経過（設問" + (i + 1) + "の前）") + '</span>' +
         escapeHtml(info) + '</div>';
     }
-    box.innerHTML = html;
+    return html;
+  }
+
+  function renderCaseBox(q) {
+    const box = $("#caseBox");
+    box.innerHTML = caseCourseHtml(q._case, q._step, true);
     box.classList.remove("hidden");
     const nw = box.querySelector(".case-part.new");
     box.scrollTop = nw ? Math.max(0, nw.offsetTop - 8) : 0;
@@ -1667,37 +1738,173 @@
     return t + "\n\n";
   }
 
-  function renderCaseList() {
-    const wrap = $("#caseList");
-    if (!wrap) return;
-    wrap.innerHTML = "";
-    const btn = $("#caseRandomBtn");
-    if (!CASE_BANK.length) {
-      wrap.innerHTML = '<p class="lead" style="margin:0">症例問題はまだありません。</p>';
-      btn.disabled = true;
-      return;
-    }
-    const list = CASE_BANK.slice().sort((a, b) => (b.added || "").localeCompare(a.added || ""));
-    const untried = list.filter(c => !caseResults[c.id]);
-    btn.disabled = untried.length === 0;
-    btn.textContent = untried.length ? ("未挑戦の症例を解く（残り" + untried.length + "症例）") : "すべての症例に挑戦済み";
-    list.forEach(c => {
-      const r = caseResults[c.id];
-      const el = document.createElement("button");
-      el.className = "case-item";
-      el.innerHTML = '<div>' + escapeHtml(c.title) + '</div>' +
-        '<div class="meta">' + escapeHtml(c.field) + " ・ " + c.steps.length + "問 ・ " + diffStars(c.difficulty) +
-        " ・ " + escapeHtml(c.added || "") +
-        (r ? ' ・ <span class="done">✓ ' + r.correct + "/" + r.total + "</span>" : "") + '</div>';
-      el.addEventListener("click", () => startCase(c.id));
-      wrap.appendChild(el);
-    });
+  // 回答を記録して、正誤を見せずに次の設問へ
+  function submitCaseAnswer(q, picked) {
+    const ok = isAnswerCorrect(q, picked);
+    bumpStreak();
+    stats.total += 1;
+    stats.catStats[q.category].total += 1;
+    if (ok) { stats.correct += 1; stats.catStats[q.category].correct += 1; session.correctCount += 1; }
+    save(K_STATS, stats);
+    session.answers.push(picked.slice());
+    session.index += 1;
+    if (session.index >= session.queue.length) finishCase(false);
+    else { renderQuestion(); window.scrollTo(0, 0); }
   }
 
+  function finishCase(interrupted) {
+    const c = session.caseObj;
+    const answers = session.answers.slice();
+    if (!interrupted) {
+      const prev = caseResults[c.id];
+      caseResults[c.id] = {
+        date: todayStr(), correct: session.correctCount, total: session.queue.length,
+        best: Math.max(prev ? (prev.best || prev.correct || 0) : 0, session.correctCount),
+        attempts: (prev ? (prev.attempts || 1) : 0) + 1,
+        answers: answers
+      };
+      save(K_CASES, caseResults);
+    }
+    session = null;
+    showCaseReview(c, answers, interrupted);
+  }
+
+  // 振り返り画面：最終診断・学習ポイント → 症例の経過 → 各設問の解答と解説
+  function showCaseReview(c, answers, interrupted) {
+    showTab("home");
+    $("#homeView").classList.add("hidden");
+    $("#quizView").classList.add("hidden");
+    $("#resultView").classList.add("hidden");
+    $("#caseReviewView").classList.remove("hidden");
+    window.scrollTo(0, 0);
+
+    const queue = caseToQueue(c);
+    const n = answers.length;
+    const ok = answers.filter((a, i) => isAnswerCorrect(queue[i], a)).length;
+    $("#crDiff").innerHTML = diffStars(c.difficulty);
+    $("#crField").textContent = interrupted ? "" : c.field;
+    $("#crTitle").textContent = c.title;
+    $("#crSummary").textContent = interrupted
+      ? "中断しました（" + n + "/" + queue.length + "問解答・" + ok + "問正解）。結果は保存されていません。解いた設問の解説だけを表示しています。"
+      : ok + " / " + queue.length + " 問正解（" + Math.round(ok / queue.length * 100) + "%）";
+    const wrap = $("#crWrapup");
+    wrap.textContent = c.wrapup || "";
+    wrap.classList.toggle("hidden", interrupted || !c.wrapup);
+    $("#crSource").innerHTML = "出典: " + '<a href="' + escapeAttr(c.source.url) + '" target="_blank" rel="noopener noreferrer">' +
+      escapeHtml(c.source.title) + "</a>";
+    $("#crSource").classList.toggle("hidden", interrupted);
+    const tagRow = $("#crTags");
+    tagRow.innerHTML = "";
+    if (!interrupted) (c.tags || []).forEach(t => {
+      const sp = document.createElement("span"); sp.className = "mini-tag"; sp.textContent = "#" + t; tagRow.appendChild(sp);
+    });
+    // 中断時は未回答の設問の情報を見せない
+    $("#crCase").innerHTML = caseCourseHtml(c, interrupted ? Math.max(0, n - 1) : c.steps.length - 1, false);
+
+    // AI質問欄が振り返り内にあれば元へ戻してから描き直す
+    if ($("#aiBox").parentNode !== $("#qFeedback")) $("#qFeedback").insertBefore($("#aiBox"), $("#nextBtn"));
+    const items = $("#crItems");
+    items.innerHTML = "";
+    queue.slice(0, n).forEach((q, i) => {
+      const sel = answers[i] || [];
+      const good = isAnswerCorrect(q, sel);
+      const cset = correctSetOf(q);
+      const card = document.createElement("div");
+      card.className = "card cr-item";
+      let html = '<div class="cr-head ' + (good ? "ok" : "ng") + '">設問 ' + (i + 1) + "　" + (good ? "✓ 正解" : "✗ 不正解") + '</div>';
+      if (i > 0 && c.steps[i].info) html += '<div class="cr-info"><b>この設問の前に判明した情報</b>\n' + escapeHtml(c.steps[i].info) + '</div>';
+      html += '<div class="question-text" style="margin-bottom:10px;">' + escapeHtml(q.question) + '</div><div class="options">';
+      q.options.forEach((o, k) => {
+        const isC = cset.indexOf(k) !== -1, isS = sel.indexOf(k) !== -1;
+        const cls = isC && isS ? "correct" : (!isC && isS ? "wrong" : (isC ? "missed" : ""));
+        html += '<button class="option ' + cls + '" disabled><span class="marker">' + LETTERS[k] + '</span><span>' + escapeHtml(o) + '</span></button>';
+      });
+      html += '</div><div class="cr-ans">あなたの解答: ' + (sel.length ? sel.slice().sort().map(k => LETTERS[k]).join("・") : "なし") +
+        "　／　正解: " + cset.slice().sort((a, b) => a - b).map(k => LETTERS[k]).join("・") + '</div>' +
+        '<div class="explanation">' + escapeHtml(q.explanation) + '</div>' +
+        '<button class="btn secondary small cr-ai">🤖 この設問についてAIに質問</button>';
+      card.innerHTML = html;
+      card.querySelector(".cr-ai").addEventListener("click", (e) => {
+        e.currentTarget.classList.add("hidden");
+        $$("#crItems .cr-ai").forEach(b => { if (b !== e.currentTarget) b.classList.remove("hidden"); });
+        card.appendChild($("#aiBox"));
+        renderAiBox(q);
+      });
+      items.appendChild(card);
+    });
+    $("#crRetryBtn").onclick = () => startCase(c.id);
+  }
+
+  function caseCounts() {
+    const done = CASE_BANK.filter(c => caseResults[c.id]).length;
+    return { all: CASE_BANK.length, done: done, untried: CASE_BANK.length - done };
+  }
+
+  // ホームには件数とボタンだけを置く（一覧は「症例」タブ）
+  function renderCaseHome() {
+    const k = caseCounts();
+    $("#caseSummary").textContent = k.all
+      ? "症例の経過に沿って連問を解き、最後にまとめて解説を確認します。未挑戦 " + k.untried + " ／ 全 " + k.all + " 症例"
+      : "症例問題はまだありません。";
+    const btn = $("#caseRandomBtn");
+    btn.disabled = k.untried === 0;
+    btn.textContent = k.untried ? "未挑戦の症例を解く" : "すべての症例に挑戦済み";
+  }
+
+  function renderCasesTab() {
+    $$("#caseFilter button").forEach(b => b.classList.toggle("active", b.dataset.f === caseFilter));
+    const wrap = $("#caseList");
+    wrap.innerHTML = "";
+    let list = CASE_BANK.slice().sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+    if (caseFilter === "untried") list = list.filter(c => !caseResults[c.id]);
+    else if (caseFilter === "done") list = list.filter(c => caseResults[c.id]);
+    else if (caseFilter === "wrong") list = list.filter(c => caseResults[c.id] && caseResults[c.id].correct < caseResults[c.id].total);
+    if (!list.length) {
+      const msg = { untried: "未挑戦の症例はありません。", done: "挑戦済みの症例はまだありません。", wrong: "誤答のある症例はありません。", all: "症例問題はまだありません。" };
+      wrap.innerHTML = '<p class="lead" style="margin:0">' + msg[caseFilter] + '</p>';
+    }
+    list.slice(0, caseShown).forEach(c => {
+      const r = caseResults[c.id];
+      const meta = c.steps.length + "問 ・ " + diffStars(c.difficulty) + " ・ " + escapeHtml(c.added || "");
+      if (!r) {
+        // 未挑戦: 分野・診断・タグは出さない（解答の手がかりになるため）
+        const el = document.createElement("button");
+        el.className = "case-item";
+        el.innerHTML = '<div>' + escapeHtml(c.title) + '</div><div class="meta">' + meta + '</div>';
+        el.addEventListener("click", () => startCase(c.id));
+        wrap.appendChild(el);
+      } else {
+        const el = document.createElement("div");
+        el.className = "case-item static";
+        el.innerHTML = '<div>' + escapeHtml(c.title) + '</div>' +
+          '<div class="meta">' + meta + ' ・ <span class="done">✓ ' + r.correct + "/" + r.total + "</span>" +
+          (r.attempts > 1 ? "（" + r.attempts + "回目）" : "") + '</div>' +
+          '<div class="dx">' + escapeHtml(c.field) + (c.diagnosis ? " ／ " + escapeHtml(c.diagnosis) : "") + '</div>' +
+          '<div class="acts"><button class="btn small" data-a="review">解説を見直す</button>' +
+          '<button class="btn outline small" data-a="retry">もう一度解く</button></div>';
+        el.querySelector('[data-a="review"]').addEventListener("click", () =>
+          showCaseReview(c, (r.answers && r.answers.length === c.steps.length) ? r.answers : c.steps.map(() => []), false));
+        el.querySelector('[data-a="retry"]').addEventListener("click", () => startCase(c.id));
+        wrap.appendChild(el);
+      }
+    });
+    $("#caseMoreBtn").classList.toggle("hidden", list.length <= caseShown);
+  }
+
+  $$("#caseFilter button").forEach(b => b.addEventListener("click", () => {
+    caseFilter = b.dataset.f; caseShown = CASE_PAGE; renderCasesTab();
+  }));
+  $("#caseMoreBtn").addEventListener("click", () => { caseShown += CASE_PAGE; renderCasesTab(); });
+  $("#caseListBtn").addEventListener("click", () => showTab("cases"));
   $("#caseRandomBtn").addEventListener("click", () => {
     const untried = CASE_BANK.filter(c => !caseResults[c.id]);
     if (!untried.length) return;
     startCase(untried[Math.floor(Math.random() * untried.length)].id);
+  });
+  $("#crBackBtn").addEventListener("click", () => {
+    $("#caseReviewView").classList.add("hidden");
+    $("#homeView").classList.remove("hidden");
+    showTab("cases");
   });
 
   // correct が配列なら複数正解問題
@@ -1706,6 +1913,8 @@
 
   function renderQuestion() {
     const q = session.queue[session.index];
+    // 症例の振り返りで移動したAI質問欄を元の位置に戻す
+    if ($("#aiBox").parentNode !== $("#qFeedback")) $("#qFeedback").insertBefore($("#aiBox"), $("#nextBtn"));
     const total = session.queue.length;
     // メタ
     const catEl = $("#qCat");
@@ -1751,7 +1960,8 @@
     const picked = [];
     $$("#qOptions .option").forEach((btn, i) => { if (btn.classList.contains("picked")) picked.push(i); });
     if (picked.length === 0) return;
-    reveal(session.queue[session.index], picked);
+    if (session.mode === "case") submitCaseAnswer(session.queue[session.index], picked);
+    else reveal(session.queue[session.index], picked);
   });
 
   function diffStars(d) {
@@ -1764,8 +1974,7 @@
   function reveal(q, selectedArr) {
     const correctSet = correctSetOf(q);
     const selSet = selectedArr.slice();
-    const isCorrect = correctSet.length === selSet.length &&
-      correctSet.every(x => selSet.indexOf(x) !== -1);
+    const isCorrect = isAnswerCorrect(q, selSet);
 
     // 選択肢のハイライト・無効化
     $$("#qOptions .option").forEach((btn, i) => {
@@ -1787,7 +1996,7 @@
     stats.catStats[q.category].total += 1;
     if (isCorrect) { stats.correct += 1; stats.catStats[q.category].correct += 1; session.correctCount += 1; }
     save(K_STATS, stats);
-    if (!q._case) updateCard(q.id, isCorrect);  // 症例の設問は SM-2 復習対象に入れない（成績は K_CASES に保存）
+    updateCard(q.id, isCorrect);
 
     // フィードバック表示
     const fb = $("#qFeedback");
@@ -1809,8 +2018,6 @@
     });
     renderAiBox(q);   // AI質問欄を初期化
     $("#qProgress").style.width = ((session.index + 1) / session.queue.length * 100) + "%";
-    const isLast = session.index + 1 >= session.queue.length;
-    $("#nextBtn").textContent = q._case ? (isLast ? "症例のまとめへ" : "次の設問へ（戻れません）") : "次へ";
     fb.classList.remove("hidden");
     $("#nextBtn").focus();
   }
@@ -1839,24 +2046,6 @@
     else if (rate >= 60) msg = "お疲れさまでした。間違えた問題は後日また復習に出てきます。";
     else msg = "難しい回でした。解説を振り返り、弱点復習モードも活用しましょう。";
     $("#resultSummary").textContent = msg;
-    const wrap = $("#caseWrapup"), wsrc = $("#caseWrapupSource");
-    if (session.mode === "case") {
-      const c = session.caseObj;
-      if (!interrupted) {
-        const prev = caseResults[c.id];
-        caseResults[c.id] = { date: todayStr(), correct: session.correctCount, total: total,
-          best: Math.max(prev ? (prev.best || prev.correct) : 0, session.correctCount) };
-        save(K_CASES, caseResults);
-      }
-      $("#resultSummary").textContent = (interrupted ? "症例を中断しました。" : "症例「" + c.title + "」を解き終えました。") + " " + msg;
-      wrap.textContent = c.wrapup || "";
-      wrap.classList.toggle("hidden", interrupted || !c.wrapup);
-      wsrc.innerHTML = "出典: " + '<a href="' + escapeAttr(c.source.url) + '" target="_blank" rel="noopener noreferrer">' +
-        escapeHtml(c.source.title) + "</a>";
-      wsrc.classList.toggle("hidden", interrupted);
-    } else {
-      wrap.classList.add("hidden"); wsrc.classList.add("hidden");
-    }
     session = null;
   }
 
@@ -1884,6 +2073,11 @@
     renderHome();
   });
   $("#quitBtn").addEventListener("click", () => {
+    if (session && session.mode === "case") {
+      if (session.index > 0) finishCase(true);
+      else { session = null; $("#quizView").classList.add("hidden"); $("#homeView").classList.remove("hidden"); showTab("cases"); }
+      return;
+    }
     // 途中で中断しても、解いた分の結果を表示する（記録は回答時に保存済み）
     if (session && session.index > 0) {
       finishSession(true);
