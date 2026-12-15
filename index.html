@@ -296,6 +296,22 @@
   .cr-item .cr-info { font-size: .88rem; background: var(--surface-2); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; white-space: pre-line; }
   .cr-item .cr-ans { font-size: .88rem; color: var(--text-muted); margin: 10px 0; }
 
+  /* ===== 画像問題（外部ページへのリンク） ===== */
+  .image-link-box {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; margin: -4px 0 14px; font-size: .88rem; line-height: 1.6;
+  }
+  .image-link-box .img-open {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid var(--accent);
+    color: var(--accent); background: var(--surface); font-weight: 700; font-size: .98rem;
+    text-decoration: none; margin-bottom: 8px;
+  }
+  .image-link-box .img-open:hover { background: var(--accent); color: #fff; }
+  .image-link-box .img-label { color: var(--text-muted); font-size: .8rem; margin-bottom: 4px; }
+  .image-link-box .img-note { color: var(--text-muted); font-size: .8rem; }
+  .image-link-box .img-note b { color: var(--wrong); font-weight: 700; }
+
   /* ===== フィードバック・解説 ===== */
   .feedback { margin-top: 18px; animation: fadeIn .3s ease; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -479,6 +495,11 @@
         </div>
       </div>
       <div class="card">
+        <h3>画像問題</h3>
+        <p class="lead" id="imageSummary">外部サイトの臨床画像を見てから答える問題です。</p>
+        <button class="btn outline" id="imageBtn">画像問題を解く</button>
+      </div>
+      <div class="card">
         <h3>弱点復習モード</h3>
         <p class="lead" id="weakSummary">過去に間違えた問題だけを解き直します。</p>
         <button class="btn outline" id="weakBtn">間違えた問題を復習する</button>
@@ -498,6 +519,7 @@
         <div class="case-rule hidden" id="caseRule">連問形式：「次へ」を押すと前の設問には戻れません。</div>
         <div class="case-box hidden" id="caseBox"></div>
         <div class="question-text" id="qText"></div>
+        <div class="image-link-box hidden" id="qImageBox"></div>
         <div class="multi-hint" id="qMultiHint">当てはまるものを<b>すべて</b>選んで「回答する」を押してください（正解は1つとは限りません）。</div>
         <div class="options" id="qOptions"></div>
         <button class="btn hidden" id="submitBtn" style="margin-top:4px;">回答する</button>
@@ -1012,6 +1034,7 @@
     }
 
     renderCaseHome();
+    renderImageHome();
     const wrongCount = Object.keys(cardState).filter(id => cardState[id].lastResult === "ng").length;
     const weakBtn = $("#weakBtn");
     if (wrongCount === 0) {
@@ -1647,6 +1670,7 @@
     if (mode === "weak") queue = buildWeakSession();
     else if (mode === "new") queue = buildNewSession($("#newWindow").value);
     else if (mode === "field") queue = buildFieldSession(selectedField);
+    else if (mode === "image") queue = buildImageSession();
     else if (mode === "search") queue = searchHits.slice();  // 選んだ分をそのまま出題
     else queue = buildSession();
     if (queue.length === 0) {
@@ -1920,6 +1944,49 @@
     showTab("cases");
   });
 
+  // ---------- 画像問題 ----------
+  // imageLink: { url, label, note } … 画像は外部ページへのリンクで見せる（画像自体はアプリに取り込まない）
+  function hasImage(q) { return !!(q && q.imageLink && q.imageLink.url); }
+
+  function renderImageLink(q) {
+    const box = $("#qImageBox");
+    if (!hasImage(q)) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+    const il = q.imageLink;
+    box.innerHTML =
+      (il.label ? '<div class="img-label">' + escapeHtml(il.label) + '</div>' : "") +
+      '<a class="img-open" href="' + escapeAttr(il.url) + '" target="_blank" rel="noopener noreferrer">🖼 画像を見る（別タブで開く）</a>' +
+      '<div class="img-note"><b>注意:</b> ' + escapeHtml(il.note || "リンク先に答えが載っている場合があります。画像だけを見てこの画面に戻ってください。") + '</div>';
+    box.classList.remove("hidden");
+  }
+
+  // 画像問題だけのセッション（未回答→前回不正解→その他の順、各グループ内はシャッフル）
+  function buildImageSession() {
+    const pool = QUESTIONS.filter(hasImage);
+    const unseen = [], wrong = [], rest = [];
+    pool.forEach(q => {
+      const st = cardState[q.id];
+      if (!st) unseen.push(q);
+      else if (st.lastResult === "ng") wrong.push(q);
+      else rest.push(q);
+    });
+    const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    return shuffle(unseen).concat(shuffle(wrong), shuffle(rest)).slice(0, settings.count || 5);
+  }
+
+  function renderImageHome() {
+    const pool = QUESTIONS.filter(hasImage);
+    const unseenN = pool.filter(q => !cardState[q.id]).length;
+    const btn = $("#imageBtn");
+    if (pool.length === 0) {
+      $("#imageSummary").textContent = "画像問題はまだありません。";
+      btn.disabled = true;
+    } else {
+      $("#imageSummary").textContent = "外部サイトの臨床画像を見てから答える問題です。全" + pool.length +
+        "問（未挑戦 " + unseenN + "問）。";
+      btn.disabled = false;
+    }
+  }
+
   // correct が配列なら複数正解問題
   function isMultiQ(q) { return Array.isArray(q.correct); }
   function correctSetOf(q) { return isMultiQ(q) ? q.correct.slice() : [q.correct]; }
@@ -1946,6 +2013,7 @@
       $("#caseRule").classList.add("hidden");
       $("#caseBox").classList.add("hidden");
     }
+    renderImageLink(q);
 
     // 全問を「すべて選ぶ」方式に統一（単一/複数を形式から見分けられないようにする）
     $("#qMultiHint").classList.remove("hidden");
@@ -2065,6 +2133,7 @@
   $("#startBtn").addEventListener("click", () => startSession("daily"));
   $("#weakBtn").addEventListener("click", () => startSession("weak"));
   $("#newBtn").addEventListener("click", () => startSession("new"));
+  $("#imageBtn").addEventListener("click", () => startSession("image"));
   $("#newWindow").addEventListener("change", renderHome);
   $("#newFilter").addEventListener("change", renderHome);
   // 分野選択（今日の学習・新着モードに適用）
