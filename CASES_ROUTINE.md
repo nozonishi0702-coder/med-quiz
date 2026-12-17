@@ -70,13 +70,19 @@ node -e 'const c=require("./cases.js");console.log("total",c.length);c.forEach(x
 - アプリは、解いている途中は正誤も解説も表示せず、最後にまとめて振り返る。field・diagnosis・tags は解き終えるまで表示されない。
 - steps: 2〜5問(標準は3〜4問)。2問目以降は info に「その時点で新たに判明した情報」を書き、設問は経過に沿って進める。例: 初期対応/鑑別 → 追加検査の選択 → 診断 → 治療・合併症・フォロー。
 - 後の設問の info が前の設問の答えを明かすのはよい(戻れないため)。前の設問の info や問題文が、後の設問の答えを明かさないようにする。
+- 【ネタバレ禁止】最終診断を、それが判明する(または診断そのものを問う)設問より前に読み取れるようにしない。問題文だけでなく、誤答の選択肢も含めて確認する。
+  - 診断を問う設問より前の問題文・選択肢・info に、最終診断名・略称・同義語や、その疾患に特有の検査・治療(例: 側頭動脈生検、ADAMTS13、チアミン静注)を書かない。初期の設問の正解は「○○を疑う」ではなく、所見の読み方や一般的な対応(鑑別を広げる、致死的疾患を画像で検索する、薬歴を確認する等)で表す。
+  - 「△△がないので□□は否定できる」「□□は鑑別から外してよい」という誤答に、最終診断(□□)を入れない。これを読むと□□が答えだとわかってしまう。否定・除外型の誤答を作るときは、最終診断以外の疾患や一般的なカテゴリで作る。
+  - 最終診断の名前を初めて出す設問(「最も考えられる診断」「鑑別に挙げるべき疾患」など)では、診断名を選択肢1つだけに入れ、ほかの選択肢もそれぞれ別のもっともらしい疾患にして、同じ形・長さでそろえる。同じ設問の複数の選択肢が同じ疾患を指さないようにする。
+  - 診断が分かったあとの設問(info で診断が示された以降)は、診断名を自由に使ってよい。
+  - 各症例に "spoiler": {"terms": [最終診断を示す語(日本語名・略称・英語名・特有の検査/治療名)], "revealStep": 診断名を出してよい最初の設問番号(1始まり)} を書く。revealStep は「info で診断が示される設問」か「診断名を選択肢に含む最初の設問」。title と presentation には terms を一切含めない。
 - 出題ルール(既存クイズと統一): 全問「当てはまるものをすべて選ぶ」方式。問題文に正解の個数を示唆しない(文末は「〜はどれか。」「〜を選べ。」)。選択肢は4つ(必要なら5つまで)で、種類・粒度・長さをそろえる。誤答は「一見もっともらしいが、その時点の文脈では不適切」なものにする。1症例につき1〜2問は複数正解(correctを2要素以上の配列)。正解位置を散らす(D/Eも時々正解に含める)。
 - explanation は250〜380字で、【要点】【背景】(出典症例での実際の経過や、関連ガイドライン名)【臨床応用】【誤答】を \n で区切る。
 - wrapup に【最終診断】と【学習ポイント】(3〜5項目)を書き、末尾に「※本症例は出典の症例報告を参考に、教育目的で再構成したもの。」と入れる。
 - discussion(症例解説): 原著の Discussion(考察)の節を読み、日本語で400〜700字に要約する。振り返り画面の最後に「症例解説（原著の考察の要約）」として表示される。【疾患の概要】【診断のポイント】【治療】【本症例の振り返り(著者)】を \n で区切る(原著に該当する内容がない見出しは省いてよい)。原著に書かれている内容だけを自分の言葉で要約し、文章を転載しない。原著にない数値や主張を足さない。現行の推奨と食い違う記述があれば、その旨を一言添える。
 
 データ構造(既存エントリと同じ形式):
-{"id": "cs-<トピック略>-YYYY-MM-DD", "field": "12分野のいずれか", "difficulty": 1-3, "added": "TODAY", "rarity": "common または rare", "title": "主訴＋年齢・性別だけのタイトル", "diagnosis": "最終診断(短く。一覧で解き終えた後に表示)", "presentation": "...", "steps": [{"question": "...", "options": [...], "correct": 数値 or 配列, "explanation": "..."}, {"info": "...", "question": "...", ...}], "wrapup": "...", "discussion": "原著の考察の要約(400〜700字)", "source": {"title": "原題 (誌名 年)", "url": "全文を読んだURL", "fulltext": true}, "tags": ["日本語タグ", ..., "症例報告"]}
+{"id": "cs-<トピック略>-YYYY-MM-DD", "field": "12分野のいずれか", "difficulty": 1-3, "added": "TODAY", "rarity": "common または rare", "title": "主訴＋年齢・性別だけのタイトル", "diagnosis": "最終診断(短く。一覧で解き終えた後に表示)", "presentation": "...", "steps": [{"question": "...", "options": [...], "correct": 数値 or 配列, "explanation": "..."}, {"info": "...", "question": "...", ...}], "wrapup": "...", "discussion": "原著の考察の要約(400〜700字)", "spoiler": {"terms": ["診断名", "略称", ...], "revealStep": 2}, "source": {"title": "原題 (誌名 年)", "url": "全文を読んだURL", "fulltext": true}, "tags": ["日本語タグ", ..., "症例報告"]}
 field(表記完全一致): 循環器 / 内分泌・代謝 / 腎・電解質 / 呼吸器 / 消化器・肝 / 感染症 / 膠原病・骨 / 血液 / 神経 / 精神・行動 / 予防・健診 / その他
 
 ## 5. 追記と検証
@@ -84,6 +90,8 @@ field(表記完全一致): 循環器 / 内分泌・代謝 / 腎・電解質 / �
 node --check cases.js
 node -e 'const c=require("./cases.js");const bad=[];c.forEach(x=>{if(!x.id||!x.title||!x.diagnosis||!x.presentation||!x.wrapup||!x.discussion||x.discussion.length<300||!x.source||!x.source.url||x.source.fulltext!==true||!Array.isArray(x.steps)||x.steps.length<2||x.steps.length>5)bad.push(x.id);x.steps.forEach((s,i)=>{const n=(s.options||[]).length;const cs=Array.isArray(s.correct)?s.correct:[s.correct];if(n<4||n>5||!s.question||!s.explanation||(i>0&&!s.info)||cs.some(k=>!(k>=0&&k<n))||(Array.isArray(s.correct)&&s.correct.length<2))bad.push(x.id+"#"+(i+1))})});const ids=c.map(x=>x.id);console.log("total",c.length,"不正:",bad.join(",")||"なし","重複id:",ids.filter((v,i)=>ids.indexOf(v)!==i).join(",")||"なし")'
 node -e 'const c=require("./cases.js");const T=process.argv[1];const t=c.filter(x=>x.added===T);console.log("今日の症例",t.map(x=>x.rarity+":"+x.id).join(", "));const bad=t.filter(x=>x.rarity!=="common"&&x.rarity!=="rare");console.log("rarity不正:",bad.map(x=>x.id).join(",")||"なし")' "$TODAY"
+node scripts/check-case-spoilers.js
+(全症例のネタバレ検査。「OK」以外は、表示された設問の問題文・選択肢・info を書き直して直す。terms を減らしたり revealStep を前にずらしたりして検査を通すのは禁止。「要確認」の行は、その否定・除外の言い回しが最終診断を指していないかを読み直す)
 エラーは必ず修正。git diff --stat で cases.js のみの変更であることを確認。
 
 ## 6. 公開
